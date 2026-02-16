@@ -1,0 +1,2299 @@
+#install.packages("nflreadr")
+library(nflreadr)
+library(dplyr)
+
+
+
+
+#FINDING SB DEFENSES' METRICS VS TOP TEN SCORING OFFENSES
+pbp <- load_pbp(2000:2025)
+
+team_scoring <- pbp %>%
+  filter(season_type == "REG") %>%
+  group_by(season, game_id, posteam) %>%
+  summarise(
+    game_points = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  group_by(season, posteam) %>%
+  summarise(
+    points_scored = sum(game_points),
+    games = n(),
+    ppg = points_scored / games,
+    .groups = "drop"
+  )
+
+
+
+
+
+top10_off <- team_scoring %>%
+  group_by(season) %>%
+  mutate(rank = rank(-ppg, ties.method = "min")) %>%
+  filter(rank <= 10) %>%
+  select(season, posteam) %>%
+  distinct() %>%
+  mutate(vs_top10 = TRUE)
+
+
+
+
+pbp_tagged <- pbp %>%
+  left_join(top10_off, by = c("season", "posteam")) %>%
+  mutate(vs_top10 = ifelse(is.na(vs_top10), FALSE, TRUE))
+
+
+
+pbp <- readRDS("pbp_tagged.rds")
+saveRDS(pbp, "pbp_tagged.rds")
+
+
+
+
+#2000 Ravens
+ravens_top10 <- pbp_tagged %>%
+  filter(
+    season == 2000,
+    defteam == "BAL",
+    vs_top10,
+    play_type %in% c("run", "pass"),
+    !is.na(epa),
+    !is.na(success)
+  )
+
+
+ravens_game_play <- ravens_top10 %>%
+  group_by(game_id, week, opponent = posteam) %>%
+  summarise(
+    plays = n(),
+    epa_allowed = mean(epa, na.rm = TRUE),
+    success_rate_allowed = mean(success, na.rm = TRUE),
+    ypp_allowed = mean(yards_gained, na.rm = TRUE),
+    
+    # NEW ONES
+    total_yards_allowed = sum(yards_gained, na.rm = TRUE),
+    first_downs_allowed = sum(first_down == 1, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+
+ravens_points <- pbp_tagged %>%
+  filter(
+    season == 2000,
+    defteam == "BAL",
+    vs_top10
+  ) %>%
+  group_by(game_id, opponent = posteam) %>%
+  summarise(
+    points_allowed = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+ravens_game_play <- ravens_game_play %>%
+  left_join(ravens_points, by = "game_id")
+
+
+pbp_tagged <- pbp_tagged %>%
+  mutate(
+    takeaway = (interception == 1 | fumble_lost == 1)
+  )
+
+
+ravens_drives <- pbp_tagged %>%
+  filter(
+    season == 2000,
+    defteam == "BAL",
+    vs_top10,
+    !is.na(drive)
+  ) %>%
+  group_by(game_id, drive, posteam) %>%
+  summarise(
+    drive_points = max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    drive_turnover = any(takeaway, na.rm = TRUE),
+    drive_scored = drive_points > 0,
+    .groups = "drop"
+  )
+
+
+ravens_drive_game <- ravens_drives %>%
+  group_by(game_id) %>%
+  summarise(
+    drives = n(),
+    score_pct_allowed = mean(drive_scored),
+    turnover_pct_forced = mean(drive_turnover),
+    points_per_drive_allowed = mean(drive_points),
+    .groups = "drop"
+  )
+
+
+ravens_full_games <- ravens_game_play %>%
+  left_join(ravens_drive_game, by = "game_id") %>%
+  mutate(
+    ppg_allowed = points_allowed,
+    ypg_allowed = total_yards_allowed,
+    ppp_allowed = points_allowed / plays,
+    fd_pg_allowed = first_downs_allowed
+  )
+
+
+ravens_vs_top10_summary <- ravens_full_games %>%
+  summarise(
+    games = n(),
+    
+    # efficiency
+    epa_allowed = mean(epa_allowed),
+    success_rate_allowed = mean(success_rate_allowed),
+    ypp_allowed = mean(ypp_allowed),
+    
+    # volume
+    ppg_allowed = mean(ppg_allowed),
+    ypg_allowed = mean(ypg_allowed),
+    ppp_allowed = mean(ppp_allowed),
+    first_downs_pg_allowed = mean(fd_pg_allowed),
+    
+    # drive stats
+    score_pct_allowed = mean(score_pct_allowed),
+    turnover_pct_forced = mean(turnover_pct_forced),
+    points_per_drive_allowed = mean(points_per_drive_allowed)
+  )
+
+
+
+
+
+
+
+
+
+
+
+#2002 Bucs
+bucs02_top10 <- pbp_tagged %>%
+  filter(
+    season == 2002,
+    defteam == "TB",
+    vs_top10,
+    play_type %in% c("run", "pass"),
+    !is.na(epa),
+    !is.na(success)
+  )
+
+
+bucs02_game_play <- bucs02_top10 %>%
+  group_by(game_id, week, opponent = posteam) %>%
+  summarise(
+    plays = n(),
+    epa_allowed = mean(epa, na.rm = TRUE),
+    success_rate_allowed = mean(success, na.rm = TRUE),
+    ypp_allowed = mean(yards_gained, na.rm = TRUE),
+    
+    # NEW ONES
+    total_yards_allowed = sum(yards_gained, na.rm = TRUE),
+    first_downs_allowed = sum(first_down == 1, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+
+bucs02_points <- pbp_tagged %>%
+  filter(
+    season == 2002,
+    defteam == "TB",
+    vs_top10
+  ) %>%
+  group_by(game_id, opponent = posteam) %>%
+  summarise(
+    points_allowed = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+bucs02_game_play <- bucs02_game_play %>%
+  left_join(bucs02_points, by = "game_id")
+
+
+pbp_tagged <- pbp_tagged %>%
+  mutate(
+    takeaway = (interception == 1 | fumble_lost == 1)
+  )
+
+
+bucs02_drives <- pbp_tagged %>%
+  filter(
+    season == 2002,
+    defteam == "TB",
+    vs_top10,
+    !is.na(drive)
+  ) %>%
+  group_by(game_id, drive, posteam) %>%
+  summarise(
+    drive_points = max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    drive_turnover = any(takeaway, na.rm = TRUE),
+    drive_scored = drive_points > 0,
+    .groups = "drop"
+  )
+
+
+bucs02_drive_game <- bucs02_drives %>%
+  group_by(game_id) %>%
+  summarise(
+    drives = n(),
+    score_pct_allowed = mean(drive_scored),
+    turnover_pct_forced = mean(drive_turnover),
+    points_per_drive_allowed = mean(drive_points),
+    .groups = "drop"
+  )
+
+
+bucs02_full_games <- bucs02_game_play %>%
+  left_join(bucs02_drive_game, by = "game_id") %>%
+  mutate(
+    ppg_allowed = points_allowed,
+    ypg_allowed = total_yards_allowed,
+    ppp_allowed = points_allowed / plays,
+    fd_pg_allowed = first_downs_allowed
+  )
+
+
+bucs02_vs_top10_summary <- bucs02_full_games %>%
+  summarise(
+    games = n(),
+    
+    # efficiency
+    epa_allowed = mean(epa_allowed),
+    success_rate_allowed = mean(success_rate_allowed),
+    ypp_allowed = mean(ypp_allowed),
+    
+    # volume
+    ppg_allowed = mean(ppg_allowed),
+    ypg_allowed = mean(ypg_allowed),
+    ppp_allowed = mean(ppp_allowed),
+    first_downs_pg_allowed = mean(fd_pg_allowed),
+    
+    # drive stats
+    score_pct_allowed = mean(score_pct_allowed),
+    turnover_pct_forced = mean(turnover_pct_forced),
+    points_per_drive_allowed = mean(points_per_drive_allowed)
+  )
+
+
+
+
+
+
+
+
+
+
+
+#2003 Patriots
+pats03_top10 <- pbp_tagged %>%
+  filter(
+    season == 2003,
+    defteam == "NE",
+    vs_top10,
+    play_type %in% c("run", "pass"),
+    !is.na(epa),
+    !is.na(success)
+  )
+
+
+pats03_game_play <- pats03_top10 %>%
+  group_by(game_id, week, opponent = posteam) %>%
+  summarise(
+    plays = n(),
+    epa_allowed = mean(epa, na.rm = TRUE),
+    success_rate_allowed = mean(success, na.rm = TRUE),
+    ypp_allowed = mean(yards_gained, na.rm = TRUE),
+    
+    # NEW ONES
+    total_yards_allowed = sum(yards_gained, na.rm = TRUE),
+    first_downs_allowed = sum(first_down == 1, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+
+pats03_points <- pbp_tagged %>%
+  filter(
+    season == 2003,
+    defteam == "NE",
+    vs_top10
+  ) %>%
+  group_by(game_id, opponent = posteam) %>%
+  summarise(
+    points_allowed = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+pats03_game_play <- pats03_game_play %>%
+  left_join(pats03_points, by = "game_id")
+
+
+pbp_tagged <- pbp_tagged %>%
+  mutate(
+    takeaway = (interception == 1 | fumble_lost == 1)
+  )
+
+
+pats03_drives <- pbp_tagged %>%
+  filter(
+    season == 2003,
+    defteam == "NE",
+    vs_top10,
+    !is.na(drive)
+  ) %>%
+  group_by(game_id, drive, posteam) %>%
+  summarise(
+    drive_points = max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    drive_turnover = any(takeaway, na.rm = TRUE),
+    drive_scored = drive_points > 0,
+    .groups = "drop"
+  )
+
+
+pats03_drive_game <- pats03_drives %>%
+  group_by(game_id) %>%
+  summarise(
+    drives = n(),
+    score_pct_allowed = mean(drive_scored),
+    turnover_pct_forced = mean(drive_turnover),
+    points_per_drive_allowed = mean(drive_points),
+    .groups = "drop"
+  )
+
+
+pats03_full_games <- pats03_game_play %>%
+  left_join(pats03_drive_game, by = "game_id") %>%
+  mutate(
+    ppg_allowed = points_allowed,
+    ypg_allowed = total_yards_allowed,
+    ppp_allowed = points_allowed / plays,
+    fd_pg_allowed = first_downs_allowed
+  )
+
+
+pats03_vs_top10_summary <- pats03_full_games %>%
+  summarise(
+    games = n(),
+    
+    # efficiency
+    epa_allowed = mean(epa_allowed),
+    success_rate_allowed = mean(success_rate_allowed),
+    ypp_allowed = mean(ypp_allowed),
+    
+    # volume
+    ppg_allowed = mean(ppg_allowed),
+    ypg_allowed = mean(ypg_allowed),
+    ppp_allowed = mean(ppp_allowed),
+    first_downs_pg_allowed = mean(fd_pg_allowed),
+    
+    # drive stats
+    score_pct_allowed = mean(score_pct_allowed),
+    turnover_pct_forced = mean(turnover_pct_forced),
+    points_per_drive_allowed = mean(points_per_drive_allowed)
+  )
+
+
+
+
+
+
+
+
+
+
+
+#2004 Patriots
+pats04_top10 <- pbp_tagged %>%
+  filter(
+    season == 2004,
+    defteam == "NE",
+    vs_top10,
+    play_type %in% c("run", "pass"),
+    !is.na(epa),
+    !is.na(success)
+  )
+
+
+pats04_game_play <- pats04_top10 %>%
+  group_by(game_id, week, opponent = posteam) %>%
+  summarise(
+    plays = n(),
+    epa_allowed = mean(epa, na.rm = TRUE),
+    success_rate_allowed = mean(success, na.rm = TRUE),
+    ypp_allowed = mean(yards_gained, na.rm = TRUE),
+    
+    # NEW ONES
+    total_yards_allowed = sum(yards_gained, na.rm = TRUE),
+    first_downs_allowed = sum(first_down == 1, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+
+pats04_points <- pbp_tagged %>%
+  filter(
+    season == 2004,
+    defteam == "NE",
+    vs_top10
+  ) %>%
+  group_by(game_id, opponent = posteam) %>%
+  summarise(
+    points_allowed = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+pats04_game_play <- pats04_game_play %>%
+  left_join(pats04_points, by = "game_id")
+
+
+pbp_tagged <- pbp_tagged %>%
+  mutate(
+    takeaway = (interception == 1 | fumble_lost == 1)
+  )
+
+
+pats04_drives <- pbp_tagged %>%
+  filter(
+    season == 2004,
+    defteam == "NE",
+    vs_top10,
+    !is.na(drive)
+  ) %>%
+  group_by(game_id, drive, posteam) %>%
+  summarise(
+    drive_points = max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    drive_turnover = any(takeaway, na.rm = TRUE),
+    drive_scored = drive_points > 0,
+    .groups = "drop"
+  )
+
+
+pats04_drive_game <- pats04_drives %>%
+  group_by(game_id) %>%
+  summarise(
+    drives = n(),
+    score_pct_allowed = mean(drive_scored),
+    turnover_pct_forced = mean(drive_turnover),
+    points_per_drive_allowed = mean(drive_points),
+    .groups = "drop"
+  )
+
+
+pats04_full_games <- pats04_game_play %>%
+  left_join(pats04_drive_game, by = "game_id") %>%
+  mutate(
+    ppg_allowed = points_allowed,
+    ypg_allowed = total_yards_allowed,
+    ppp_allowed = points_allowed / plays,
+    fd_pg_allowed = first_downs_allowed
+  )
+
+
+pats04_vs_top10_summary <- pats04_full_games %>%
+  summarise(
+    games = n(),
+    
+    # efficiency
+    epa_allowed = mean(epa_allowed),
+    success_rate_allowed = mean(success_rate_allowed),
+    ypp_allowed = mean(ypp_allowed),
+    
+    # volume
+    ppg_allowed = mean(ppg_allowed),
+    ypg_allowed = mean(ypg_allowed),
+    ppp_allowed = mean(ppp_allowed),
+    first_downs_pg_allowed = mean(fd_pg_allowed),
+    
+    # drive stats
+    score_pct_allowed = mean(score_pct_allowed),
+    turnover_pct_forced = mean(turnover_pct_forced),
+    points_per_drive_allowed = mean(points_per_drive_allowed)
+  )
+
+
+
+
+
+
+
+
+
+
+
+#2005 Steelers
+steelers05_top10 <- pbp_tagged %>%
+  filter(
+    season == 2005,
+    defteam == "PIT",
+    vs_top10,
+    play_type %in% c("run", "pass"),
+    !is.na(epa),
+    !is.na(success)
+  )
+
+
+steelers05_game_play <- steelers05_top10 %>%
+  group_by(game_id, week, opponent = posteam) %>%
+  summarise(
+    plays = n(),
+    epa_allowed = mean(epa, na.rm = TRUE),
+    success_rate_allowed = mean(success, na.rm = TRUE),
+    ypp_allowed = mean(yards_gained, na.rm = TRUE),
+    
+    # NEW ONES
+    total_yards_allowed = sum(yards_gained, na.rm = TRUE),
+    first_downs_allowed = sum(first_down == 1, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+
+steelers05_points <- pbp_tagged %>%
+  filter(
+    season == 2005,
+    defteam == "PIT",
+    vs_top10
+  ) %>%
+  group_by(game_id, opponent = posteam) %>%
+  summarise(
+    points_allowed = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+steelers05_game_play <- steelers05_game_play %>%
+  left_join(steelers05_points, by = "game_id")
+
+
+pbp_tagged <- pbp_tagged %>%
+  mutate(
+    takeaway = (interception == 1 | fumble_lost == 1)
+  )
+
+
+steelers05_drives <- pbp_tagged %>%
+  filter(
+    season == 2005,
+    defteam == "PIT",
+    vs_top10,
+    !is.na(drive)
+  ) %>%
+  group_by(game_id, drive, posteam) %>%
+  summarise(
+    drive_points = max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    drive_turnover = any(takeaway, na.rm = TRUE),
+    drive_scored = drive_points > 0,
+    .groups = "drop"
+  )
+
+
+steelers05_drive_game <- steelers05_drives %>%
+  group_by(game_id) %>%
+  summarise(
+    drives = n(),
+    score_pct_allowed = mean(drive_scored),
+    turnover_pct_forced = mean(drive_turnover),
+    points_per_drive_allowed = mean(drive_points),
+    .groups = "drop"
+  )
+
+
+steelers05_full_games <- steelers05_game_play %>%
+  left_join(steelers05_drive_game, by = "game_id") %>%
+  mutate(
+    ppg_allowed = points_allowed,
+    ypg_allowed = total_yards_allowed,
+    ppp_allowed = points_allowed / plays,
+    fd_pg_allowed = first_downs_allowed
+  )
+
+
+steelers05_vs_top10_summary <- steelers05_full_games %>%
+  summarise(
+    games = n(),
+    
+    # efficiency
+    epa_allowed = mean(epa_allowed),
+    success_rate_allowed = mean(success_rate_allowed),
+    ypp_allowed = mean(ypp_allowed),
+    
+    # volume
+    ppg_allowed = mean(ppg_allowed),
+    ypg_allowed = mean(ypg_allowed),
+    ppp_allowed = mean(ppp_allowed),
+    first_downs_pg_allowed = mean(fd_pg_allowed),
+    
+    # drive stats
+    score_pct_allowed = mean(score_pct_allowed),
+    turnover_pct_forced = mean(turnover_pct_forced),
+    points_per_drive_allowed = mean(points_per_drive_allowed)
+  )
+
+
+
+
+
+
+
+
+
+
+
+#2008 Steelers
+steelers08_top10 <- pbp_tagged %>%
+  filter(
+    season == 2008,
+    defteam == "PIT",
+    vs_top10,
+    play_type %in% c("run", "pass"),
+    !is.na(epa),
+    !is.na(success)
+  )
+
+
+steelers08_game_play <- steelers08_top10 %>%
+  group_by(game_id, week, opponent = posteam) %>%
+  summarise(
+    plays = n(),
+    epa_allowed = mean(epa, na.rm = TRUE),
+    success_rate_allowed = mean(success, na.rm = TRUE),
+    ypp_allowed = mean(yards_gained, na.rm = TRUE),
+    
+    # NEW ONES
+    total_yards_allowed = sum(yards_gained, na.rm = TRUE),
+    first_downs_allowed = sum(first_down == 1, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+
+steelers08_points <- pbp_tagged %>%
+  filter(
+    season == 2008,
+    defteam == "PIT",
+    vs_top10
+  ) %>%
+  group_by(game_id, opponent = posteam) %>%
+  summarise(
+    points_allowed = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+steelers08_game_play <- steelers08_game_play %>%
+  left_join(steelers08_points, by = "game_id")
+
+
+pbp_tagged <- pbp_tagged %>%
+  mutate(
+    takeaway = (interception == 1 | fumble_lost == 1)
+  )
+
+
+steelers08_drives <- pbp_tagged %>%
+  filter(
+    season == 2008,
+    defteam == "PIT",
+    vs_top10,
+    !is.na(drive)
+  ) %>%
+  group_by(game_id, drive, posteam) %>%
+  summarise(
+    drive_points = max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    drive_turnover = any(takeaway, na.rm = TRUE),
+    drive_scored = drive_points > 0,
+    .groups = "drop"
+  )
+
+
+steelers08_drive_game <- steelers08_drives %>%
+  group_by(game_id) %>%
+  summarise(
+    drives = n(),
+    score_pct_allowed = mean(drive_scored),
+    turnover_pct_forced = mean(drive_turnover),
+    points_per_drive_allowed = mean(drive_points),
+    .groups = "drop"
+  )
+
+
+steelers08_full_games <- steelers08_game_play %>%
+  left_join(steelers08_drive_game, by = "game_id") %>%
+  mutate(
+    ppg_allowed = points_allowed,
+    ypg_allowed = total_yards_allowed,
+    ppp_allowed = points_allowed / plays,
+    fd_pg_allowed = first_downs_allowed
+  )
+
+
+steelers08_vs_top10_summary <- steelers08_full_games %>%
+  summarise(
+    games = n(),
+    
+    # efficiency
+    epa_allowed = mean(epa_allowed),
+    success_rate_allowed = mean(success_rate_allowed),
+    ypp_allowed = mean(ypp_allowed),
+    
+    # volume
+    ppg_allowed = mean(ppg_allowed),
+    ypg_allowed = mean(ypg_allowed),
+    ppp_allowed = mean(ppp_allowed),
+    first_downs_pg_allowed = mean(fd_pg_allowed),
+    
+    # drive stats
+    score_pct_allowed = mean(score_pct_allowed),
+    turnover_pct_forced = mean(turnover_pct_forced),
+    points_per_drive_allowed = mean(points_per_drive_allowed)
+  )
+
+
+
+
+
+
+
+
+
+
+
+#2010 Packers
+packers_top10 <- pbp_tagged %>%
+  filter(
+    season == 2010,
+    defteam == "GB",
+    vs_top10,
+    play_type %in% c("run", "pass"),
+    !is.na(epa),
+    !is.na(success)
+  )
+
+
+packers_game_play <- packers_top10 %>%
+  group_by(game_id, week, opponent = posteam) %>%
+  summarise(
+    plays = n(),
+    epa_allowed = mean(epa, na.rm = TRUE),
+    success_rate_allowed = mean(success, na.rm = TRUE),
+    ypp_allowed = mean(yards_gained, na.rm = TRUE),
+    
+    # NEW ONES
+    total_yards_allowed = sum(yards_gained, na.rm = TRUE),
+    first_downs_allowed = sum(first_down == 1, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+
+packers_points <- pbp_tagged %>%
+  filter(
+    season == 2010,
+    defteam == "GB",
+    vs_top10
+  ) %>%
+  group_by(game_id, opponent = posteam) %>%
+  summarise(
+    points_allowed = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+packers_game_play <- packers_game_play %>%
+  left_join(packers_points, by = "game_id")
+
+
+pbp_tagged <- pbp_tagged %>%
+  mutate(
+    takeaway = (interception == 1 | fumble_lost == 1)
+  )
+
+
+packers_drives <- pbp_tagged %>%
+  filter(
+    season == 2010,
+    defteam == "GB",
+    vs_top10,
+    !is.na(drive)
+  ) %>%
+  group_by(game_id, drive, posteam) %>%
+  summarise(
+    drive_points = max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    drive_turnover = any(takeaway, na.rm = TRUE),
+    drive_scored = drive_points > 0,
+    .groups = "drop"
+  )
+
+
+packers_drive_game <- packers_drives %>%
+  group_by(game_id) %>%
+  summarise(
+    drives = n(),
+    score_pct_allowed = mean(drive_scored),
+    turnover_pct_forced = mean(drive_turnover),
+    points_per_drive_allowed = mean(drive_points),
+    .groups = "drop"
+  )
+
+
+packers_full_games <- packers_game_play %>%
+  left_join(packers_drive_game, by = "game_id") %>%
+  mutate(
+    ppg_allowed = points_allowed,
+    ypg_allowed = total_yards_allowed,
+    ppp_allowed = points_allowed / plays,
+    fd_pg_allowed = first_downs_allowed
+  )
+
+
+packers_vs_top10_summary <- packers_full_games %>%
+  summarise(
+    games = n(),
+    
+    # efficiency
+    epa_allowed = mean(epa_allowed),
+    success_rate_allowed = mean(success_rate_allowed),
+    ypp_allowed = mean(ypp_allowed),
+    
+    # volume
+    ppg_allowed = mean(ppg_allowed),
+    ypg_allowed = mean(ypg_allowed),
+    ppp_allowed = mean(ppp_allowed),
+    first_downs_pg_allowed = mean(fd_pg_allowed),
+    
+    # drive stats
+    score_pct_allowed = mean(score_pct_allowed),
+    turnover_pct_forced = mean(turnover_pct_forced),
+    points_per_drive_allowed = mean(points_per_drive_allowed)
+  )
+
+
+
+
+
+
+
+
+
+
+
+#2013 Seahawks
+hawks13_top10 <- pbp_tagged %>%
+  filter(
+    season == 2013,
+    defteam == "SEA",
+    vs_top10,
+    play_type %in% c("run", "pass"),
+    !is.na(epa),
+    !is.na(success)
+  )
+
+
+hawks13_game_play <- hawks13_top10 %>%
+  group_by(game_id, week, opponent = posteam) %>%
+  summarise(
+    plays = n(),
+    epa_allowed = mean(epa, na.rm = TRUE),
+    success_rate_allowed = mean(success, na.rm = TRUE),
+    ypp_allowed = mean(yards_gained, na.rm = TRUE),
+    
+    # NEW ONES
+    total_yards_allowed = sum(yards_gained, na.rm = TRUE),
+    first_downs_allowed = sum(first_down == 1, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+
+hawks13_points <- pbp_tagged %>%
+  filter(
+    season == 2013,
+    defteam == "SEA",
+    vs_top10
+  ) %>%
+  group_by(game_id, opponent = posteam) %>%
+  summarise(
+    points_allowed = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+hawks13_game_play <- hawks13_game_play %>%
+  left_join(hawks13_points, by = "game_id")
+
+
+pbp_tagged <- pbp_tagged %>%
+  mutate(
+    takeaway = (interception == 1 | fumble_lost == 1)
+  )
+
+
+hawks13_drives <- pbp_tagged %>%
+  filter(
+    season == 2013,
+    defteam == "SEA",
+    vs_top10,
+    !is.na(drive)
+  ) %>%
+  group_by(game_id, drive, posteam) %>%
+  summarise(
+    drive_points = max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    drive_turnover = any(takeaway, na.rm = TRUE),
+    drive_scored = drive_points > 0,
+    .groups = "drop"
+  )
+
+
+hawks13_drive_game <- hawks13_drives %>%
+  group_by(game_id) %>%
+  summarise(
+    drives = n(),
+    score_pct_allowed = mean(drive_scored),
+    turnover_pct_forced = mean(drive_turnover),
+    points_per_drive_allowed = mean(drive_points),
+    .groups = "drop"
+  )
+
+
+hawks13_full_games <- hawks13_game_play %>%
+  left_join(hawks13_drive_game, by = "game_id") %>%
+  mutate(
+    ppg_allowed = points_allowed,
+    ypg_allowed = total_yards_allowed,
+    ppp_allowed = points_allowed / plays,
+    fd_pg_allowed = first_downs_allowed
+  )
+
+
+hawks13_vs_top10_summary <- hawks13_full_games %>%
+  summarise(
+    games = n(),
+    
+    # efficiency
+    epa_allowed = mean(epa_allowed),
+    success_rate_allowed = mean(success_rate_allowed),
+    ypp_allowed = mean(ypp_allowed),
+    
+    # volume
+    ppg_allowed = mean(ppg_allowed),
+    ypg_allowed = mean(ypg_allowed),
+    ppp_allowed = mean(ppp_allowed),
+    first_downs_pg_allowed = mean(fd_pg_allowed),
+    
+    # drive stats
+    score_pct_allowed = mean(score_pct_allowed),
+    turnover_pct_forced = mean(turnover_pct_forced),
+    points_per_drive_allowed = mean(points_per_drive_allowed)
+  )
+
+
+
+
+
+
+
+
+
+
+
+#2015 Broncos
+broncos_top10 <- pbp_tagged %>%
+  filter(
+    season == 2015,
+    defteam == "DEN",
+    vs_top10,
+    play_type %in% c("run", "pass"),
+    !is.na(epa),
+    !is.na(success)
+  )
+
+
+broncos_game_play <- broncos_top10 %>%
+  group_by(game_id, week, opponent = posteam) %>%
+  summarise(
+    plays = n(),
+    epa_allowed = mean(epa, na.rm = TRUE),
+    success_rate_allowed = mean(success, na.rm = TRUE),
+    ypp_allowed = mean(yards_gained, na.rm = TRUE),
+    
+    # NEW ONES
+    total_yards_allowed = sum(yards_gained, na.rm = TRUE),
+    first_downs_allowed = sum(first_down == 1, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+
+broncos_points <- pbp_tagged %>%
+  filter(
+    season == 2015,
+    defteam == "DEN",
+    vs_top10
+  ) %>%
+  group_by(game_id, opponent = posteam) %>%
+  summarise(
+    points_allowed = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+broncos_game_play <- broncos_game_play %>%
+  left_join(broncos_points, by = "game_id")
+
+
+pbp_tagged <- pbp_tagged %>%
+  mutate(
+    takeaway = (interception == 1 | fumble_lost == 1)
+  )
+
+
+broncos_drives <- pbp_tagged %>%
+  filter(
+    season == 2015,
+    defteam == "DEN",
+    vs_top10,
+    !is.na(drive)
+  ) %>%
+  group_by(game_id, drive, posteam) %>%
+  summarise(
+    drive_points = max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    drive_turnover = any(takeaway, na.rm = TRUE),
+    drive_scored = drive_points > 0,
+    .groups = "drop"
+  )
+
+
+broncos_drive_game <- broncos_drives %>%
+  group_by(game_id) %>%
+  summarise(
+    drives = n(),
+    score_pct_allowed = mean(drive_scored),
+    turnover_pct_forced = mean(drive_turnover),
+    points_per_drive_allowed = mean(drive_points),
+    .groups = "drop"
+  )
+
+
+broncos_full_games <- broncos_game_play %>%
+  left_join(broncos_drive_game, by = "game_id") %>%
+  mutate(
+    ppg_allowed = points_allowed,
+    ypg_allowed = total_yards_allowed,
+    ppp_allowed = points_allowed / plays,
+    fd_pg_allowed = first_downs_allowed
+  )
+
+
+broncos_vs_top10_summary <- broncos_full_games %>%
+  summarise(
+    games = n(),
+    
+    # efficiency
+    epa_allowed = mean(epa_allowed),
+    success_rate_allowed = mean(success_rate_allowed),
+    ypp_allowed = mean(ypp_allowed),
+    
+    # volume
+    ppg_allowed = mean(ppg_allowed),
+    ypg_allowed = mean(ypg_allowed),
+    ppp_allowed = mean(ppp_allowed),
+    first_downs_pg_allowed = mean(fd_pg_allowed),
+    
+    # drive stats
+    score_pct_allowed = mean(score_pct_allowed),
+    turnover_pct_forced = mean(turnover_pct_forced),
+    points_per_drive_allowed = mean(points_per_drive_allowed)
+  )
+
+
+
+
+
+
+
+
+
+
+
+#2016 Patriots
+pats16_top10 <- pbp_tagged %>%
+  filter(
+    season == 2016,
+    defteam == "NE",
+    vs_top10,
+    play_type %in% c("run", "pass"),
+    !is.na(epa),
+    !is.na(success)
+  )
+
+
+pats16_game_play <- pats16_top10 %>%
+  group_by(game_id, week, opponent = posteam) %>%
+  summarise(
+    plays = n(),
+    epa_allowed = mean(epa, na.rm = TRUE),
+    success_rate_allowed = mean(success, na.rm = TRUE),
+    ypp_allowed = mean(yards_gained, na.rm = TRUE),
+    
+    # NEW ONES
+    total_yards_allowed = sum(yards_gained, na.rm = TRUE),
+    first_downs_allowed = sum(first_down == 1, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+
+pats16_points <- pbp_tagged %>%
+  filter(
+    season == 2016,
+    defteam == "NE",
+    vs_top10
+  ) %>%
+  group_by(game_id, opponent = posteam) %>%
+  summarise(
+    points_allowed = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+pats16_game_play <- pats16_game_play %>%
+  left_join(pats16_points, by = "game_id")
+
+
+pbp_tagged <- pbp_tagged %>%
+  mutate(
+    takeaway = (interception == 1 | fumble_lost == 1)
+  )
+
+
+pats16_drives <- pbp_tagged %>%
+  filter(
+    season == 2016,
+    defteam == "NE",
+    vs_top10,
+    !is.na(drive)
+  ) %>%
+  group_by(game_id, drive, posteam) %>%
+  summarise(
+    drive_points = max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    drive_turnover = any(takeaway, na.rm = TRUE),
+    drive_scored = drive_points > 0,
+    .groups = "drop"
+  )
+
+
+pats16_drive_game <- pats16_drives %>%
+  group_by(game_id) %>%
+  summarise(
+    drives = n(),
+    score_pct_allowed = mean(drive_scored),
+    turnover_pct_forced = mean(drive_turnover),
+    points_per_drive_allowed = mean(drive_points),
+    .groups = "drop"
+  )
+
+
+pats16_full_games <- pats16_game_play %>%
+  left_join(pats16_drive_game, by = "game_id") %>%
+  mutate(
+    ppg_allowed = points_allowed,
+    ypg_allowed = total_yards_allowed,
+    ppp_allowed = points_allowed / plays,
+    fd_pg_allowed = first_downs_allowed
+  )
+
+
+pats16_vs_top10_summary <- pats16_full_games %>%
+  summarise(
+    games = n(),
+    
+    # efficiency
+    epa_allowed = mean(epa_allowed),
+    success_rate_allowed = mean(success_rate_allowed),
+    ypp_allowed = mean(ypp_allowed),
+    
+    # volume
+    ppg_allowed = mean(ppg_allowed),
+    ypg_allowed = mean(ypg_allowed),
+    ppp_allowed = mean(ppp_allowed),
+    first_downs_pg_allowed = mean(fd_pg_allowed),
+    
+    # drive stats
+    score_pct_allowed = mean(score_pct_allowed),
+    turnover_pct_forced = mean(turnover_pct_forced),
+    points_per_drive_allowed = mean(points_per_drive_allowed)
+  )
+
+
+
+
+
+
+
+
+
+
+
+#2018 Patriots
+pats18_top10 <- pbp_tagged %>%
+  filter(
+    season == 2018,
+    defteam == "NE",
+    vs_top10,
+    play_type %in% c("run", "pass"),
+    !is.na(epa),
+    !is.na(success)
+  )
+
+
+pats18_game_play <- pats18_top10 %>%
+  group_by(game_id, week, opponent = posteam) %>%
+  summarise(
+    plays = n(),
+    epa_allowed = mean(epa, na.rm = TRUE),
+    success_rate_allowed = mean(success, na.rm = TRUE),
+    ypp_allowed = mean(yards_gained, na.rm = TRUE),
+    
+    # NEW ONES
+    total_yards_allowed = sum(yards_gained, na.rm = TRUE),
+    first_downs_allowed = sum(first_down == 1, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+
+pats18_points <- pbp_tagged %>%
+  filter(
+    season == 2018,
+    defteam == "NE",
+    vs_top10
+  ) %>%
+  group_by(game_id, opponent = posteam) %>%
+  summarise(
+    points_allowed = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+pats18_game_play <- pats18_game_play %>%
+  left_join(pats18_points, by = "game_id")
+
+
+pbp_tagged <- pbp_tagged %>%
+  mutate(
+    takeaway = (interception == 1 | fumble_lost == 1)
+  )
+
+
+pats18_drives <- pbp_tagged %>%
+  filter(
+    season == 2018,
+    defteam == "NE",
+    vs_top10,
+    !is.na(drive)
+  ) %>%
+  group_by(game_id, drive, posteam) %>%
+  summarise(
+    drive_points = max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    drive_turnover = any(takeaway, na.rm = TRUE),
+    drive_scored = drive_points > 0,
+    .groups = "drop"
+  )
+
+
+pats18_drive_game <- pats18_drives %>%
+  group_by(game_id) %>%
+  summarise(
+    drives = n(),
+    score_pct_allowed = mean(drive_scored),
+    turnover_pct_forced = mean(drive_turnover),
+    points_per_drive_allowed = mean(drive_points),
+    .groups = "drop"
+  )
+
+
+pats18_full_games <- pats18_game_play %>%
+  left_join(pats18_drive_game, by = "game_id") %>%
+  mutate(
+    ppg_allowed = points_allowed,
+    ypg_allowed = total_yards_allowed,
+    ppp_allowed = points_allowed / plays,
+    fd_pg_allowed = first_downs_allowed
+  )
+
+
+pats18_vs_top10_summary <- pats18_full_games %>%
+  summarise(
+    games = n(),
+    
+    # efficiency
+    epa_allowed = mean(epa_allowed),
+    success_rate_allowed = mean(success_rate_allowed),
+    ypp_allowed = mean(ypp_allowed),
+    
+    # volume
+    ppg_allowed = mean(ppg_allowed),
+    ypg_allowed = mean(ypg_allowed),
+    ppp_allowed = mean(ppp_allowed),
+    first_downs_pg_allowed = mean(fd_pg_allowed),
+    
+    # drive stats
+    score_pct_allowed = mean(score_pct_allowed),
+    turnover_pct_forced = mean(turnover_pct_forced),
+    points_per_drive_allowed = mean(points_per_drive_allowed)
+  )
+
+
+
+
+
+
+
+
+
+
+
+#2020 Bucs
+bucs20_top10 <- pbp_tagged %>%
+  filter(
+    season == 2020,
+    defteam == "TB",
+    vs_top10,
+    play_type %in% c("run", "pass"),
+    !is.na(epa),
+    !is.na(success)
+  )
+
+
+bucs20_game_play <- bucs20_top10 %>%
+  group_by(game_id, week, opponent = posteam) %>%
+  summarise(
+    plays = n(),
+    epa_allowed = mean(epa, na.rm = TRUE),
+    success_rate_allowed = mean(success, na.rm = TRUE),
+    ypp_allowed = mean(yards_gained, na.rm = TRUE),
+    
+    # NEW ONES
+    total_yards_allowed = sum(yards_gained, na.rm = TRUE),
+    first_downs_allowed = sum(first_down == 1, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+
+bucs20_points <- pbp_tagged %>%
+  filter(
+    season == 2020,
+    defteam == "TB",
+    vs_top10
+  ) %>%
+  group_by(game_id, opponent = posteam) %>%
+  summarise(
+    points_allowed = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+bucs20_game_play <- bucs20_game_play %>%
+  left_join(bucs20_points, by = "game_id")
+
+
+pbp_tagged <- pbp_tagged %>%
+  mutate(
+    takeaway = (interception == 1 | fumble_lost == 1)
+  )
+
+
+bucs20_drives <- pbp_tagged %>%
+  filter(
+    season == 2020,
+    defteam == "TB",
+    vs_top10,
+    !is.na(drive)
+  ) %>%
+  group_by(game_id, drive, posteam) %>%
+  summarise(
+    drive_points = max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    drive_turnover = any(takeaway, na.rm = TRUE),
+    drive_scored = drive_points > 0,
+    .groups = "drop"
+  )
+
+
+bucs20_drive_game <- bucs20_drives %>%
+  group_by(game_id) %>%
+  summarise(
+    drives = n(),
+    score_pct_allowed = mean(drive_scored),
+    turnover_pct_forced = mean(drive_turnover),
+    points_per_drive_allowed = mean(drive_points),
+    .groups = "drop"
+  )
+
+
+bucs20_full_games <- bucs20_game_play %>%
+  left_join(bucs20_drive_game, by = "game_id") %>%
+  mutate(
+    ppg_allowed = points_allowed,
+    ypg_allowed = total_yards_allowed,
+    ppp_allowed = points_allowed / plays,
+    fd_pg_allowed = first_downs_allowed
+  )
+
+
+bucs20_vs_top10_summary <- bucs20_full_games %>%
+  summarise(
+    games = n(),
+    
+    # efficiency
+    epa_allowed = mean(epa_allowed),
+    success_rate_allowed = mean(success_rate_allowed),
+    ypp_allowed = mean(ypp_allowed),
+    
+    # volume
+    ppg_allowed = mean(ppg_allowed),
+    ypg_allowed = mean(ypg_allowed),
+    ppp_allowed = mean(ppp_allowed),
+    first_downs_pg_allowed = mean(fd_pg_allowed),
+    
+    # drive stats
+    score_pct_allowed = mean(score_pct_allowed),
+    turnover_pct_forced = mean(turnover_pct_forced),
+    points_per_drive_allowed = mean(points_per_drive_allowed)
+  )
+
+
+
+
+
+
+
+
+
+
+
+#2021 Rams
+rams_top10 <- pbp_tagged %>%
+  filter(
+    season == 2021,
+    defteam == "LA",
+    vs_top10,
+    play_type %in% c("run", "pass"),
+    !is.na(epa),
+    !is.na(success)
+  )
+
+
+rams_game_play <- rams_top10 %>%
+  group_by(game_id, week, opponent = posteam) %>%
+  summarise(
+    plays = n(),
+    epa_allowed = mean(epa, na.rm = TRUE),
+    success_rate_allowed = mean(success, na.rm = TRUE),
+    ypp_allowed = mean(yards_gained, na.rm = TRUE),
+    
+    # NEW ONES
+    total_yards_allowed = sum(yards_gained, na.rm = TRUE),
+    first_downs_allowed = sum(first_down == 1, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+
+rams_points <- pbp_tagged %>%
+  filter(
+    season == 2021,
+    defteam == "LA",
+    vs_top10
+  ) %>%
+  group_by(game_id, opponent = posteam) %>%
+  summarise(
+    points_allowed = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+rams_game_play <- rams_game_play %>%
+  left_join(rams_points, by = "game_id")
+
+
+pbp_tagged <- pbp_tagged %>%
+  mutate(
+    takeaway = (interception == 1 | fumble_lost == 1)
+  )
+
+
+rams_drives <- pbp_tagged %>%
+  filter(
+    season == 2021,
+    defteam == "LA",
+    vs_top10,
+    !is.na(drive)
+  ) %>%
+  group_by(game_id, drive, posteam) %>%
+  summarise(
+    drive_points = max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    drive_turnover = any(takeaway, na.rm = TRUE),
+    drive_scored = drive_points > 0,
+    .groups = "drop"
+  )
+
+
+rams_drive_game <- rams_drives %>%
+  group_by(game_id) %>%
+  summarise(
+    drives = n(),
+    score_pct_allowed = mean(drive_scored),
+    turnover_pct_forced = mean(drive_turnover),
+    points_per_drive_allowed = mean(drive_points),
+    .groups = "drop"
+  )
+
+
+rams_full_games <- rams_game_play %>%
+  left_join(rams_drive_game, by = "game_id") %>%
+  mutate(
+    ppg_allowed = points_allowed,
+    ypg_allowed = total_yards_allowed,
+    ppp_allowed = points_allowed / plays,
+    fd_pg_allowed = first_downs_allowed
+  )
+
+
+rams_vs_top10_summary <- rams_full_games %>%
+  summarise(
+    games = n(),
+    
+    # efficiency
+    epa_allowed = mean(epa_allowed),
+    success_rate_allowed = mean(success_rate_allowed),
+    ypp_allowed = mean(ypp_allowed),
+    
+    # volume
+    ppg_allowed = mean(ppg_allowed),
+    ypg_allowed = mean(ypg_allowed),
+    ppp_allowed = mean(ppp_allowed),
+    first_downs_pg_allowed = mean(fd_pg_allowed),
+    
+    # drive stats
+    score_pct_allowed = mean(score_pct_allowed),
+    turnover_pct_forced = mean(turnover_pct_forced),
+    points_per_drive_allowed = mean(points_per_drive_allowed)
+  )
+
+
+
+
+
+
+
+
+
+
+
+#2023 Chiefs
+chiefs_top10 <- pbp_tagged %>%
+  filter(
+    season == 2023,
+    defteam == "KC",
+    vs_top10,
+    play_type %in% c("run", "pass"),
+    !is.na(epa),
+    !is.na(success)
+  )
+
+
+chiefs_game_play <- chiefs_top10 %>%
+  group_by(game_id, week, opponent = posteam) %>%
+  summarise(
+    plays = n(),
+    epa_allowed = mean(epa, na.rm = TRUE),
+    success_rate_allowed = mean(success, na.rm = TRUE),
+    ypp_allowed = mean(yards_gained, na.rm = TRUE),
+    
+    # NEW ONES
+    total_yards_allowed = sum(yards_gained, na.rm = TRUE),
+    first_downs_allowed = sum(first_down == 1, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+
+chiefs_points <- pbp_tagged %>%
+  filter(
+    season == 2023,
+    defteam == "KC",
+    vs_top10
+  ) %>%
+  group_by(game_id, opponent = posteam) %>%
+  summarise(
+    points_allowed = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+chiefs_game_play <- chiefs_game_play %>%
+  left_join(chiefs_points, by = "game_id")
+
+
+pbp_tagged <- pbp_tagged %>%
+  mutate(
+    takeaway = (interception == 1 | fumble_lost == 1)
+  )
+
+
+chiefs_drives <- pbp_tagged %>%
+  filter(
+    season == 2023,
+    defteam == "KC",
+    vs_top10,
+    !is.na(drive)
+  ) %>%
+  group_by(game_id, drive, posteam) %>%
+  summarise(
+    drive_points = max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    drive_turnover = any(takeaway, na.rm = TRUE),
+    drive_scored = drive_points > 0,
+    .groups = "drop"
+  )
+
+
+chiefs_drive_game <- chiefs_drives %>%
+  group_by(game_id) %>%
+  summarise(
+    drives = n(),
+    score_pct_allowed = mean(drive_scored),
+    turnover_pct_forced = mean(drive_turnover),
+    points_per_drive_allowed = mean(drive_points),
+    .groups = "drop"
+  )
+
+
+chiefs_full_games <- chiefs_game_play %>%
+  left_join(chiefs_drive_game, by = "game_id") %>%
+  mutate(
+    ppg_allowed = points_allowed,
+    ypg_allowed = total_yards_allowed,
+    ppp_allowed = points_allowed / plays,
+    fd_pg_allowed = first_downs_allowed
+  )
+
+
+chiefs_vs_top10_summary <- chiefs_full_games %>%
+  summarise(
+    games = n(),
+    
+    # efficiency
+    epa_allowed = mean(epa_allowed),
+    success_rate_allowed = mean(success_rate_allowed),
+    ypp_allowed = mean(ypp_allowed),
+    
+    # volume
+    ppg_allowed = mean(ppg_allowed),
+    ypg_allowed = mean(ypg_allowed),
+    ppp_allowed = mean(ppp_allowed),
+    first_downs_pg_allowed = mean(fd_pg_allowed),
+    
+    # drive stats
+    score_pct_allowed = mean(score_pct_allowed),
+    turnover_pct_forced = mean(turnover_pct_forced),
+    points_per_drive_allowed = mean(points_per_drive_allowed)
+  )
+
+
+
+
+
+
+
+
+
+
+
+#2024 Eagles
+eagles_top10 <- pbp_tagged %>%
+  filter(
+    season == 2024,
+    defteam == "PHI",
+    vs_top10,
+    play_type %in% c("run", "pass"),
+    !is.na(epa),
+    !is.na(success)
+  )
+
+
+eagles_game_play <- eagles_top10 %>%
+  group_by(game_id, week, opponent = posteam) %>%
+  summarise(
+    plays = n(),
+    epa_allowed = mean(epa, na.rm = TRUE),
+    success_rate_allowed = mean(success, na.rm = TRUE),
+    ypp_allowed = mean(yards_gained, na.rm = TRUE),
+    
+    # NEW ONES
+    total_yards_allowed = sum(yards_gained, na.rm = TRUE),
+    first_downs_allowed = sum(first_down == 1, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+
+eagles_points <- pbp_tagged %>%
+  filter(
+    season == 2024,
+    defteam == "PHI",
+    vs_top10
+  ) %>%
+  group_by(game_id, opponent = posteam) %>%
+  summarise(
+    points_allowed = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+eagles_game_play <- eagles_game_play %>%
+  left_join(eagles_points, by = "game_id")
+
+
+pbp_tagged <- pbp_tagged %>%
+  mutate(
+    takeaway = (interception == 1 | fumble_lost == 1)
+  )
+
+
+eagles_drives <- pbp_tagged %>%
+  filter(
+    season == 2024,
+    defteam == "PHI",
+    vs_top10,
+    !is.na(drive)
+  ) %>%
+  group_by(game_id, drive, posteam) %>%
+  summarise(
+    drive_points = max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    drive_turnover = any(takeaway, na.rm = TRUE),
+    drive_scored = drive_points > 0,
+    .groups = "drop"
+  )
+
+
+eagles_drive_game <- eagles_drives %>%
+  group_by(game_id) %>%
+  summarise(
+    drives = n(),
+    score_pct_allowed = mean(drive_scored),
+    turnover_pct_forced = mean(drive_turnover),
+    points_per_drive_allowed = mean(drive_points),
+    .groups = "drop"
+  )
+
+
+eagles_full_games <- eagles_game_play %>%
+  left_join(eagles_drive_game, by = "game_id") %>%
+  mutate(
+    ppg_allowed = points_allowed,
+    ypg_allowed = total_yards_allowed,
+    ppp_allowed = points_allowed / plays,
+    fd_pg_allowed = first_downs_allowed
+  )
+
+
+eagles_vs_top10_summary <- eagles_full_games %>%
+  summarise(
+    games = n(),
+    
+    # efficiency
+    epa_allowed = mean(epa_allowed),
+    success_rate_allowed = mean(success_rate_allowed),
+    ypp_allowed = mean(ypp_allowed),
+    
+    # volume
+    ppg_allowed = mean(ppg_allowed),
+    ypg_allowed = mean(ypg_allowed),
+    ppp_allowed = mean(ppp_allowed),
+    first_downs_pg_allowed = mean(fd_pg_allowed),
+    
+    # drive stats
+    score_pct_allowed = mean(score_pct_allowed),
+    turnover_pct_forced = mean(turnover_pct_forced),
+    points_per_drive_allowed = mean(points_per_drive_allowed)
+  )
+
+
+
+
+
+
+
+
+
+
+
+#2025 Seahawks
+hawks25_top10 <- pbp_tagged %>%
+  filter(
+    season == 2025,
+    defteam == "SEA",
+    vs_top10,
+    play_type %in% c("run", "pass"),
+    !is.na(epa),
+    !is.na(success)
+  )
+
+
+hawks25_game_play <- hawks25_top10 %>%
+  group_by(game_id, week, opponent = posteam) %>%
+  summarise(
+    plays = n(),
+    epa_allowed = mean(epa, na.rm = TRUE),
+    success_rate_allowed = mean(success, na.rm = TRUE),
+    ypp_allowed = mean(yards_gained, na.rm = TRUE),
+    
+    # NEW ONES
+    total_yards_allowed = sum(yards_gained, na.rm = TRUE),
+    first_downs_allowed = sum(first_down == 1, na.rm = TRUE),
+    
+    .groups = "drop"
+  )
+
+
+hawks25_points <- pbp_tagged %>%
+  filter(
+    season == 2025,
+    defteam == "SEA",
+    vs_top10
+  ) %>%
+  group_by(game_id, opponent = posteam) %>%
+  summarise(
+    points_allowed = max(posteam_score_post, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+hawks25_game_play <- hawks25_game_play %>%
+  left_join(hawks25_points, by = "game_id")
+
+
+pbp_tagged <- pbp_tagged %>%
+  mutate(
+    takeaway = (interception == 1 | fumble_lost == 1)
+  )
+
+
+hawks25_drives <- pbp_tagged %>%
+  filter(
+    season == 2025,
+    defteam == "SEA",
+    vs_top10,
+    !is.na(drive)
+  ) %>%
+  group_by(game_id, drive, posteam) %>%
+  summarise(
+    drive_points = max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    drive_turnover = any(takeaway, na.rm = TRUE),
+    drive_scored = drive_points > 0,
+    .groups = "drop"
+  )
+
+
+hawks25_drive_game <- hawks25_drives %>%
+  group_by(game_id) %>%
+  summarise(
+    drives = n(),
+    score_pct_allowed = mean(drive_scored),
+    turnover_pct_forced = mean(drive_turnover),
+    points_per_drive_allowed = mean(drive_points),
+    .groups = "drop"
+  )
+
+
+hawks25_full_games <- hawks25_game_play %>%
+  left_join(hawks25_drive_game, by = "game_id") %>%
+  mutate(
+    ppg_allowed = points_allowed,
+    ypg_allowed = total_yards_allowed,
+    ppp_allowed = points_allowed / plays,
+    fd_pg_allowed = first_downs_allowed
+  )
+
+
+hawks25_vs_top10_summary <- hawks25_full_games %>%
+  summarise(
+    games = n(),
+    
+    # efficiency
+    epa_allowed = mean(epa_allowed),
+    success_rate_allowed = mean(success_rate_allowed),
+    ypp_allowed = mean(ypp_allowed),
+    
+    # volume
+    ppg_allowed = mean(ppg_allowed),
+    ypg_allowed = mean(ypg_allowed),
+    ppp_allowed = mean(ppp_allowed),
+    first_downs_pg_allowed = mean(fd_pg_allowed),
+    
+    # drive stats
+    score_pct_allowed = mean(score_pct_allowed),
+    turnover_pct_forced = mean(turnover_pct_forced),
+    points_per_drive_allowed = mean(points_per_drive_allowed)
+  )
+
+
+
+
+
+
+
+
+
+
+
+ravens_vs_top10_summary <- ravens_vs_top10_summary %>%
+  mutate(
+    team = "2000 Ravens",
+    season = 2000
+  )
+
+bucs02_vs_top10_summary <- bucs02_vs_top10_summary %>%
+  mutate(
+    team = "2002 Bucs",
+    season = 2002
+  )
+
+pats03_vs_top10_summary <- pats03_vs_top10_summary %>%
+  mutate(
+    team = "2003 Patriots",
+    season = 2003
+  )
+
+pats04_vs_top10_summary <- pats04_vs_top10_summary %>%
+  mutate(
+    team = "2004 Patriots",
+    season = 2004
+  )
+
+steelers05_vs_top10_summary <- steelers05_vs_top10_summary %>%
+  mutate(
+    team = "2005 Steelers",
+    season = 2005
+  )
+
+steelers08_vs_top10_summary <- steelers08_vs_top10_summary %>%
+  mutate(
+    team = "2008 Steelers",
+    season = 2008
+  )
+
+packers_vs_top10_summary <- packers_vs_top10_summary %>%
+  mutate(
+    team = "2010 Packers",
+    season = 2010
+  )
+
+hawks13_vs_top10_summary <- hawks13_vs_top10_summary %>%
+  mutate(
+    team = "2013 Seahawks",
+    season = 2013
+  )
+
+broncos_vs_top10_summary <- broncos_vs_top10_summary %>%
+  mutate(
+    team = "2015 Broncos",
+    season = 2015
+  )
+
+pats16_vs_top10_summary <- pats16_vs_top10_summary %>%
+  mutate(
+    team = "2016 Patriots",
+    season = 2016
+  )
+
+pats18_vs_top10_summary <- pats18_vs_top10_summary %>%
+  mutate(
+    team = "2018 Patriots",
+    season = 2018
+  )
+
+bucs20_vs_top10_summary <- bucs20_vs_top10_summary %>%
+  mutate(
+    team = "2020 Bucs",
+    season = 2020
+  )
+
+rams_vs_top10_summary <- rams_vs_top10_summary %>%
+  mutate(
+    team = "2021 Rams",
+    season = 2021
+  )
+
+chiefs_vs_top10_summary <- chiefs_vs_top10_summary %>%
+  mutate(
+    team = "2023 Chiefs",
+    season = 2023
+  )
+
+eagles_vs_top10_summary <- eagles_vs_top10_summary %>%
+  mutate(
+    team = "2024 Eagles",
+    season = 2024
+  )
+
+hawks25_vs_top10_summary <- hawks25_vs_top10_summary %>%
+  mutate(
+    team = "2025 Seahawks",
+    season = 2025
+  )
+
+
+
+
+
+
+
+sb_top10_all <- bind_rows(
+  ravens_vs_top10_summary,
+  bucs02_vs_top10_summary,
+  pats03_vs_top10_summary,
+  pats04_vs_top10_summary,
+  steelers05_vs_top10_summary,
+  steelers08_vs_top10_summary,
+  packers_vs_top10_summary,
+  hawks13_vs_top10_summary,
+  broncos_vs_top10_summary,
+  pats16_vs_top10_summary,
+  pats18_vs_top10_summary,
+  bucs20_vs_top10_summary,
+  rams_vs_top10_summary,
+  chiefs_vs_top10_summary,
+  eagles_vs_top10_summary,
+  hawks25_vs_top10_summary,
+)
+
+
+
+
+
+
+
+
+
+pbp_reg <- pbp_tagged %>%
+  filter(
+    season_type == "REG",
+    play_type %in% c("run", "pass")
+  )
+
+
+
+
+drive_off <- pbp_reg %>%
+  group_by(season, game_id, posteam, drive) %>%
+  summarise(
+    drive_points =
+      max(posteam_score_post, na.rm = TRUE) -
+      min(posteam_score, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  mutate(scoring_drive = drive_points > 0)
+
+
+
+
+league_game_off <- pbp_reg %>%
+  group_by(season, game_id, posteam) %>%
+  summarise(
+    points_scored = max(posteam_score_post, na.rm = TRUE),
+    yards = sum(yards_gained, na.rm = TRUE),
+    first_downs = sum(first_down == 1, na.rm = TRUE),
+    plays = n(),
+    drives = n_distinct(drive),
+    turnovers = sum(interception == 1 | fumble_lost == 1, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+
+
+scoring_summary <- drive_off %>%
+  group_by(season, game_id, posteam) %>%
+  summarise(
+    scores = sum(scoring_drive),
+    .groups = "drop"
+  )
+
+league_game_off <- league_game_off %>%
+  left_join(scoring_summary,
+            by = c("season", "game_id", "posteam"))
+
+
+
+
+league_avgs <- league_game_off %>%
+  group_by(season) %>%
+  summarise(
+    lg_ppg = mean(points_scored),
+    lg_ypg = mean(yards),
+    lg_1dpg = mean(first_downs),
+    lg_ppp = sum(points_scored) / sum(plays),
+    lg_ypp = sum(yards) / sum(plays),
+    lg_ppd = sum(points_scored) / sum(drives),
+    lg_to = sum(turnovers) / sum(drives),
+    lg_sc = sum(scores) / sum(drives),
+    .groups = "drop"
+  )
+
+
+
+
+league_env <- pbp %>%
+  filter(play_type %in% c("run", "pass")) %>%
+  group_by(season) %>%
+  summarise(
+    lg_epa = mean(epa, na.rm = TRUE),          # EPA/play
+    lg_success = mean(success, na.rm = TRUE),
+    lg_ypp = mean(yards_gained, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+
+
+
+league_avgs <- league_avgs %>%
+  left_join(league_env, by = "season")
+
+
+league_avgs <- league_avgs %>%
+  select(-lg_ypp.y) %>%
+  rename(lg_ypp = lg_ypp.x)
+
+
+
+
+sb_with_lg <- sb_top10_all %>%
+  left_join(league_avgs, by = "season")
+
+
+
+
+
+
+
+
+
+#TOP DEFENSES' METRICS VS. TOP 10 OFFENSES RELATIVE TO LEAGUE MEANS
+top_10_adj <- sb_with_lg %>%
+  mutate(
+    rel_ppg = ppg_allowed / lg_ppg,
+    rel_ypg = ypg_allowed / lg_ypg,
+    rel_ppp = ppp_allowed / lg_ppp,
+    rel_ypp = ypp_allowed / lg_ypp,
+    rel_1dpg = first_downs_pg_allowed / lg_1dpg,
+    rel_sc = score_pct_allowed / lg_sc,
+    rel_sr  = success_rate_allowed / lg_success,
+    rel_ppd = points_per_drive_allowed / lg_ppd,
+  )
+
+
+
+top_10_adj <- top_10_adj %>%
+  mutate(
+    rel_to = lg_to / turnover_pct_forced
+  )
+
+
+
+top_10_adj <- top_10_adj %>%
+  mutate(
+    epa_diff = epa_allowed - lg_epa
+  )
+
+
+
+
+#0-5 SCORE BASED ON RELATIVE SCORES
+score_metric <- function(x) {
+  case_when(
+    x <= 0.8 ~ 5,
+    x <= 0.9 ~ 4,
+    x <= 1 ~ 3,
+    x <= 1.1 ~ 2,
+    x <= 1.2 ~ 1,
+    x > 1.2 ~ 0
+  )
+}
+
+
+
+
+#0-5 SCORE BASED ON EPA DIFFERENTIAL
+score_epa <- function(x) {
+  case_when(
+    x <= -0.12 ~ 5,
+    x <= -0.06 ~ 4,
+    x <= -0.01 ~ 3,
+    x <=  0.05 ~ 2,
+    x <=  0.10 ~ 1,
+    x > 0.10 ~ 0
+  )
+}
+
+
+
+
+#FINDING EACH TEAMS' SCORE FOR EACH TOP 10 OPPONENT METRIC
+top_10_adj <- top_10_adj %>%
+  mutate(
+    ppg_score = score_metric(rel_ppg),
+    ypg_score = score_metric(rel_ypg),
+    ppp_score = score_metric(rel_ppp),
+    ypp_score = score_metric(rel_ypp),
+    firstdpg_score = score_metric(rel_1dpg),
+    sc_score = score_metric(rel_sc),
+    to_score  = score_metric(rel_to),
+    sr_score  = score_metric(rel_sr),
+    ppd_score  = score_metric(rel_ppd),
+  )
+
+
+top_10_adj <- top_10_adj %>%
+  mutate(epa_score = score_epa(epa_diff))
+
+
+top_10_adj
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
